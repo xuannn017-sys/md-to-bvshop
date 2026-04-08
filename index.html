@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Markdown 輸出工具</title>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3/dist/index.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', 'Microsoft JhengHei', sans-serif;
+            background: #0f0f1a;
+            color: #e0e0e0;
+            min-height: 100vh;
+        }
+        .container { max-width: 960px; margin: 0 auto; padding: 40px 20px; }
+        h1 { text-align: center; font-size: 28px; margin-bottom: 36px; color: #fff; }
+
+        .panel {
+            background: #1a1a2e;
+            border: 1px solid #2a2a4a;
+            border-radius: 12px;
+            padding: 28px;
+            margin-bottom: 24px;
+        }
+        .panel-title {
+            font-size: 16px; font-weight: 600; color: #a0a0c0;
+            margin-bottom: 16px; text-transform: uppercase; letter-spacing: 1.5px;
+        }
+
+        /* Upload */
+        .upload-area {
+            border: 2px dashed #3a3a6a; border-radius: 10px; padding: 40px;
+            text-align: center; cursor: pointer; transition: all 0.3s;
+        }
+        .upload-area:hover, .upload-area.dragover { border-color: #6c63ff; background: rgba(108,99,255,0.05); }
+        .upload-area.has-file { border-color: #4caf50; border-style: solid; }
+        .upload-icon { font-size: 48px; margin-bottom: 12px; }
+        .upload-text { font-size: 15px; color: #8888aa; }
+        .upload-filename { margin-top: 10px; font-size: 14px; color: #6c63ff; font-weight: 600; }
+        #fileInput { display: none; }
+
+        /* Target type */
+        .target-options { display: flex; gap: 12px; flex-wrap: wrap; }
+        .target-opt {
+            flex: 1; min-width: 200px; padding: 16px; background: #12122a;
+            border: 2px solid #2a2a4a; border-radius: 10px; cursor: pointer;
+            transition: all 0.3s; text-align: center;
+        }
+        .target-opt:hover { border-color: #555; }
+        .target-opt.active { border-color: #6c63ff; background: rgba(108,99,255,0.1); }
+        .target-opt .opt-title { font-size: 15px; font-weight: 600; color: #fff; margin-bottom: 4px; }
+        .target-opt .opt-desc { font-size: 12px; color: #888; }
+
+        /* Custom selector (hidden by default) */
+        .custom-fields { display: none; margin-top: 16px; }
+        .custom-fields.show { display: block; }
+        .input-group { margin-bottom: 12px; }
+        .input-group label { display: block; font-size: 13px; color: #8888aa; margin-bottom: 6px; }
+        .input-group input, .input-group select {
+            width: 100%; padding: 12px 16px; background: #12122a;
+            border: 1px solid #2a2a4a; border-radius: 8px; color: #e0e0e0;
+            font-size: 14px; outline: none;
+        }
+        .input-group input:focus { border-color: #6c63ff; }
+        .input-group input::placeholder { color: #555; }
+        .hint { font-size: 12px; color: #666; margin-top: 4px; }
+
+        /* Button */
+        .btn-start {
+            display: block; width: 100%; padding: 16px; font-size: 17px;
+            font-weight: 700; color: #fff;
+            background: linear-gradient(135deg, #6c63ff, #4834d4);
+            border: none; border-radius: 10px; cursor: pointer; transition: all 0.3s;
+        }
+        .btn-start:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(108,99,255,0.4); }
+        .btn-start:disabled { opacity: 0.4; cursor: not-allowed; }
+
+        /* Preview */
+        .preview-area {
+            background: #12122a; border: 1px solid #2a2a4a; border-radius: 8px;
+            padding: 20px; max-height: 400px; overflow-y: auto; font-size: 14px; line-height: 1.7;
+        }
+        .preview-area h1,.preview-area h2,.preview-area h3,.preview-area h4,.preview-area h5,.preview-area h6 { color:#fff; margin:16px 0 8px; }
+        .preview-area h1{font-size:24px} .preview-area h2{font-size:20px} .preview-area h3{font-size:17px}
+        .preview-area p { margin-bottom: 12px; }
+        .preview-area code { background:#2a2a4a; padding:2px 6px; border-radius:4px; font-size:13px; }
+        .preview-area pre { background:#2a2a4a; padding:14px; border-radius:8px; overflow-x:auto; margin-bottom:12px; }
+        .preview-area pre code { background:none; padding:0; }
+        .preview-area ul,.preview-area ol { padding-left:24px; margin-bottom:12px; }
+        .preview-area blockquote { border-left:3px solid #6c63ff; padding-left:14px; color:#aaa; margin-bottom:12px; }
+        .preview-area table { width:100%; border-collapse:collapse; margin-bottom:12px; }
+        .preview-area th,.preview-area td { border:1px solid #2a2a4a; padding:8px 12px; text-align:left; }
+        .preview-area th { background:#1e1e3a; }
+        .preview-area img { max-width:100%; }
+        .preview-area a { color:#6c63ff; }
+        .empty-preview { color:#555; text-align:center; padding:30px; }
+
+        /* Status */
+        .status { text-align:center; padding:14px; border-radius:8px; font-size:14px; margin-top:20px; display:none; }
+        .status.success { display:block; background:rgba(76,175,80,0.15); color:#4caf50; border:1px solid rgba(76,175,80,0.3); }
+        .status.error { display:block; background:rgba(244,67,54,0.15); color:#f44336; border:1px solid rgba(244,67,54,0.3); }
+        .status.info { display:block; background:rgba(108,99,255,0.15); color:#8888ff; border:1px solid rgba(108,99,255,0.3); }
+
+        /* Output */
+        .output-section { margin-top: 20px; }
+        .tab-bar { display:flex; gap:0; margin-bottom:16px; border-bottom:1px solid #2a2a4a; }
+        .tab { padding:10px 20px; font-size:13px; color:#666; cursor:pointer; border-bottom:2px solid transparent; transition:all 0.2s; }
+        .tab:hover { color:#aaa; }
+        .tab.active { color:#6c63ff; border-bottom-color:#6c63ff; }
+        .tab-content { display:none; }
+        .tab-content.active { display:block; }
+
+        .btn-copy {
+            font-size:12px; padding:6px 14px; background:#2a2a4a; color:#aaa;
+            border:1px solid #3a3a6a; border-radius:6px; cursor:pointer; transition:all 0.2s;
+        }
+        .btn-copy:hover { background:#3a3a6a; color:#fff; }
+
+        .output-code {
+            background:#12122a; border:1px solid #2a2a4a; border-radius:8px; padding:16px;
+            font-family:'Consolas','Courier New',monospace; font-size:13px; line-height:1.6;
+            white-space:pre-wrap; word-break:break-all; max-height:300px; overflow-y:auto; color:#c0c0e0;
+        }
+
+        /* Steps indicator */
+        .steps-hint {
+            background: rgba(108,99,255,0.1); border: 1px solid rgba(108,99,255,0.2);
+            border-radius: 8px; padding: 14px 18px; margin-top: 16px; font-size: 13px;
+            color: #aaa; line-height: 1.8;
+        }
+        .steps-hint strong { color: #6c63ff; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Markdown 輸出工具</h1>
+
+        <!-- Step 1: Upload -->
+        <div class="panel">
+            <div class="panel-title">Step 1 - 上傳 Markdown 檔案</div>
+            <div class="upload-area" id="uploadArea">
+                <div class="upload-icon">📄</div>
+                <div class="upload-text">點擊或拖曳 .md 檔案到此處</div>
+                <div class="upload-filename" id="fileName"></div>
+                <input type="file" id="fileInput" accept=".md,.markdown,.txt">
+            </div>
+        </div>
+
+        <!-- Step 2: Target -->
+        <div class="panel">
+            <div class="panel-title">Step 2 - 選擇目標類型</div>
+            <div class="target-options">
+                <div class="target-opt active" data-type="tinymce" onclick="selectTarget('tinymce')">
+                    <div class="opt-title">TinyMCE 編輯器</div>
+                    <div class="opt-desc">BVSHOP、WordPress 等後台編輯器</div>
+                </div>
+                <div class="target-opt" data-type="custom" onclick="selectTarget('custom')">
+                    <div class="opt-title">自訂 CSS 選擇器</div>
+                    <div class="opt-desc">指定任意網頁元素</div>
+                </div>
+            </div>
+            <div class="custom-fields" id="customFields">
+                <div class="input-group">
+                    <label>CSS 選擇器</label>
+                    <input type="text" id="targetSelector" placeholder="例如: #content, .article-body">
+                </div>
+                <div class="input-group">
+                    <label>插入方式</label>
+                    <select id="insertMode">
+                        <option value="replace">取代內容 (innerHTML)</option>
+                        <option value="prepend">插入到最前面</option>
+                        <option value="append">插入到最後面</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <!-- Start Button -->
+        <button class="btn-start" id="btnStart" disabled>開始轉換</button>
+
+        <div class="status" id="statusMsg"></div>
+
+        <!-- Output -->
+        <div class="panel output-section" id="outputSection" style="display:none;">
+            <div class="tab-bar">
+                <div class="tab active" data-tab="preview">預覽</div>
+                <div class="tab" data-tab="html">HTML 原始碼</div>
+                <div class="tab" data-tab="script">注入腳本</div>
+            </div>
+
+            <div class="tab-content active" id="tab-preview">
+                <div class="preview-area" id="previewArea">
+                    <div class="empty-preview">尚無內容</div>
+                </div>
+            </div>
+
+            <div class="tab-content" id="tab-html">
+                <div style="text-align:right;margin-bottom:8px;">
+                    <button class="btn-copy" onclick="copyToClipboard('htmlOutput')">複製 HTML</button>
+                </div>
+                <div class="output-code" id="htmlOutput"></div>
+            </div>
+
+            <div class="tab-content" id="tab-script">
+                <div style="text-align:right;margin-bottom:8px;">
+                    <button class="btn-copy" onclick="copyToClipboard('scriptOutput')">複製腳本</button>
+                </div>
+                <div class="output-code" id="scriptOutput"></div>
+                <div class="steps-hint" id="stepsHint"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        const fileName = document.getElementById('fileName');
+        const btnStart = document.getElementById('btnStart');
+        const statusMsg = document.getElementById('statusMsg');
+        const outputSection = document.getElementById('outputSection');
+
+        let mdContent = '';
+        let targetType = 'tinymce';
+
+        // Upload
+        uploadArea.addEventListener('click', () => fileInput.click());
+        uploadArea.addEventListener('dragover', (e) => { e.preventDefault(); uploadArea.classList.add('dragover'); });
+        uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('dragover'));
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault(); uploadArea.classList.remove('dragover');
+            if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+        });
+        fileInput.addEventListener('change', (e) => { if (e.target.files[0]) handleFile(e.target.files[0]); });
+
+        function handleFile(file) {
+            if (!file.name.match(/\.(md|markdown|txt)$/i)) {
+                showStatus('請上傳 .md 或 .markdown 檔案', 'error');
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                mdContent = e.target.result;
+                fileName.textContent = `${file.name} (${formatSize(file.size)})`;
+                uploadArea.classList.add('has-file');
+                checkReady();
+            };
+            reader.readAsText(file, 'UTF-8');
+        }
+
+        function formatSize(bytes) {
+            if (bytes < 1024) return bytes + ' B';
+            if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+            return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+        }
+
+        // Target selection
+        function selectTarget(type) {
+            targetType = type;
+            document.querySelectorAll('.target-opt').forEach(el => el.classList.remove('active'));
+            document.querySelector(`[data-type="${type}"]`).classList.add('active');
+            document.getElementById('customFields').classList.toggle('show', type === 'custom');
+            checkReady();
+        }
+
+        document.getElementById('targetSelector')?.addEventListener('input', checkReady);
+
+        function checkReady() {
+            if (targetType === 'tinymce') {
+                btnStart.disabled = !mdContent;
+            } else {
+                btnStart.disabled = !(mdContent && document.getElementById('targetSelector').value.trim());
+            }
+        }
+
+        // Strip YAML frontmatter and parse fields
+        function stripFrontmatter(md) {
+            const match = md.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/);
+            if (match) {
+                const meta = {};
+                const raw = match[1];
+                // Parse simple YAML key-value pairs
+                raw.replace(/^(\w[\w_]*)\s*:\s*"([^"]*)"/gm, (_, k, v) => { meta[k] = v; });
+                raw.replace(/^(\w[\w_]*)\s*:\s*'([^']*)'/gm, (_, k, v) => { if (!meta[k]) meta[k] = v; });
+                // Parse arrays like ["a", "b"]
+                raw.replace(/^(\w[\w_]*)\s*:\s*\[([^\]]*)\]/gm, (_, k, v) => {
+                    meta[k] = v.replace(/["']/g, '').split(',').map(s => s.trim()).filter(Boolean);
+                });
+                return { meta, body: md.slice(match[0].length) };
+            }
+            return { meta: {}, body: md };
+        }
+
+        // Generate SEO slug from title using pinyin
+        function generateSlug(title, keywords) {
+            if (!title) return '';
+            // Clean title: remove brand name, separators
+            let clean = title.replace(/[｜|].*?[｜|].*$/g, '').replace(/[｜|]梵森$/g, '').replace(/[｜|]/g, '').trim();
+            if (!clean) clean = title;
+
+            try {
+                // Use pinyin-pro to convert Chinese to pinyin
+                const py = pinyinPro.pinyin(clean, { toneType: 'none', type: 'array' });
+                let slug = py.join('-')
+                    .toLowerCase()
+                    .replace(/[^a-z0-9-]/g, '-')
+                    .replace(/-+/g, '-')
+                    .replace(/^-|-$/g, '');
+                return slug;
+            } catch (e) {
+                // Fallback: use title as-is encoded
+                return encodeURIComponent(clean).toLowerCase();
+            }
+        }
+
+        // Convert markdown to BVSHOP-styled HTML
+        function mdToBvshopHtml(mdBody) {
+            let cleaned = mdBody;
+
+            // Normalize line endings
+            cleaned = cleaned.replace(/\r\n/g, '\n');
+
+            const lines = cleaned.split('\n');
+            let html = '';
+            let textBuffer = []; // collect text lines to merge into one <p>
+
+            function flushText() {
+                if (textBuffer.length === 0) return;
+                // Filter empty lines, join with <br />
+                const merged = textBuffer.filter(l => l.trim() !== '').join('<br />');
+                if (merged) html += `<p>${merged}</p>\n`;
+                textBuffer = [];
+            }
+
+            function processInline(text) {
+                // Bold **text**
+                text = text.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+                // Italic *text* (but not **)
+                text = text.replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, '<em>$1</em>');
+                // Links [text](url)
+                text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>');
+                // Inline code `text`
+                text = text.replace(/`([^`]+)`/g, '<code>$1</code>');
+                return text;
+            }
+
+            let i = 0;
+            while (i < lines.length) {
+                const line = lines[i];
+                const trimmed = line.trim();
+
+                // --- horizontal rule / section divider
+                if (trimmed === '---') {
+                    flushText();
+                    // Check if next block is a CTA (### + 👉)
+                    let ctaLines = [];
+                    let j = i + 1;
+                    while (j < lines.length && lines[j].trim() !== '---') {
+                        ctaLines.push(lines[j]);
+                        j++;
+                    }
+                    const ctaBlock = ctaLines.join('\n').trim();
+                    const ctaMatch = ctaBlock.match(/^###\s+(.+)\n\n([\s\S]*?)\n\n👉\s*\[([^\]]+)\]\(([^)]+)\)\s*$/);
+                    if (ctaMatch) {
+                        const [, ctaTitle, ctaText, ctaLabel, ctaUrl] = ctaMatch;
+                        html += `<hr />\n<p>&nbsp;</p>\n`;
+                        html += `<div style="background: linear-gradient(135deg, #C9A572 0%, #B8935F 100%); padding: 3rem 2rem; border-radius: 12px; margin: 3rem 0; text-align: center; color: white;">\n`;
+                        html += `<h3 style="color: white; font-weight: bold; margin-top: 0;">${ctaTitle}</h3>\n`;
+                        html += `<p>${ctaText}</p>\n`;
+                        html += `<a href="${ctaUrl}" style="display: inline-block; background: white; color: #c9a572; padding: 1.2rem 2.5rem; border-radius: 8px; text-decoration: none; font-weight: bold; margin-top: 1rem;">👉 ${ctaLabel}</a></div>\n`;
+                        i = j + 1; // skip past closing ---
+                        continue;
+                    }
+                    html += `<hr />\n`;
+                    i++;
+                    continue;
+                }
+
+                // # H1
+                const h1Match = trimmed.match(/^#\s+(.+)$/);
+                if (h1Match) {
+                    flushText();
+                    html += `<h1>${processInline(h1Match[1])}</h1>\n`;
+                    i++;
+                    continue;
+                }
+
+                // ## H2 - check for 延伸閱讀
+                const h2Match = trimmed.match(/^##\s+(.+)$/);
+                if (h2Match) {
+                    flushText();
+                    if (h2Match[1].trim() === '延伸閱讀') {
+                        // Collect 延伸閱讀 block
+                        i++;
+                        let introLines = [];
+                        let linkLines = [];
+                        // Skip blank lines
+                        while (i < lines.length && lines[i].trim() === '') i++;
+                        // Collect intro text
+                        while (i < lines.length && lines[i].trim() !== '' && !lines[i].trim().startsWith('- [')) {
+                            introLines.push(lines[i].trim());
+                            i++;
+                        }
+                        while (i < lines.length && lines[i].trim() === '') i++;
+                        // Collect links
+                        while (i < lines.length && lines[i].trim().startsWith('- [')) {
+                            linkLines.push(lines[i].trim());
+                            i++;
+                        }
+                        const introText = introLines.join('<br />');
+                        const listHtml = linkLines.map(l => {
+                            const m = l.match(/- \[([^\]]+)\]\(([^)]+)\)/);
+                            if (m) return `<li style="margin-bottom: 8px;"><a href="${m[2]}" style="color: #c9a572; text-decoration: none;">${m[1]}</a></li>`;
+                            return '';
+                        }).filter(Boolean).join('\n');
+
+                        html += `<hr style="border: 0; border-top: 1px solid #eee; margin: 2rem 0;" />\n`;
+                        html += `<div style="background-color: #f4f4f4; padding: 25px; border-radius: 8px;">\n`;
+                        html += `<h3 style="margin-top: 0; font-weight: bold; color: #333;">延伸閱讀</h3>\n`;
+                        if (introText) html += `<p>${introText}</p>\n`;
+                        html += `<ul style="margin-bottom: 11px; list-style-type: none; padding-left: 0;">\n${listHtml}\n</ul>\n</div>\n`;
+                        continue;
+                    }
+                    html += `<h2>${processInline(h2Match[1])}</h2>\n`;
+                    i++;
+                    continue;
+                }
+
+                // ### H3
+                const h3Match = trimmed.match(/^###\s+(.+)$/);
+                if (h3Match) {
+                    flushText();
+                    html += `<h3>${processInline(h3Match[1])}</h3>\n`;
+                    i++;
+                    continue;
+                }
+
+                // HTML comment lines (<!-- ... -->) -> output directly
+                if (trimmed.startsWith('<!--')) {
+                    flushText();
+                    html += `${trimmed}\n`;
+                    i++;
+                    continue;
+                }
+
+                // Empty line: just continue (text merges across blank lines)
+                if (trimmed === '') {
+                    i++;
+                    continue;
+                }
+
+                // Regular text line -> buffer it
+                textBuffer.push(processInline(trimmed));
+                i++;
+            }
+
+            flushText();
+
+            // Add footer
+            html += `<p>&nbsp;</p>\n`;
+            html += `<div style="text-align: center; margin-top: 40px; border-top: 1px solid #eee; padding-top: 20px;">\n`;
+            html += `<p style="font-style: italic; color: #888;">陪你找回屬於自己的節奏 &mdash;&mdash; 梵森 FAISEM</p>\n`;
+            html += `<div style="margin-top: 20px;"><a href="https://line.me/R/ti/p/@faisem" style="background-color: #2ecc71; padding: 12px 30px; color: #fff; text-decoration: none; font-weight: bold; border-radius: 5px; display: inline-block;">LINE 線上諮詢</a></div>\n</div>\n`;
+
+            return html;
+        }
+
+        // Start
+        btnStart.addEventListener('click', () => {
+            const { meta, body } = stripFrontmatter(mdContent);
+            const htmlContent = mdToBvshopHtml(body);
+
+            // Preview
+            document.getElementById('previewArea').innerHTML = htmlContent;
+            document.getElementById('htmlOutput').textContent = htmlContent;
+
+            const escapedHtml = JSON.stringify(htmlContent);
+            let script = '';
+            let hint = '';
+
+            if (targetType === 'tinymce') {
+                const title = meta.title || '';
+                const description = meta.description || '';
+                const slug = meta.slug || generateSlug(meta.title || '', meta.keywords || []);
+                const keywords = Array.isArray(meta.keywords) ? meta.keywords.join(',') : (meta.keywords || '');
+
+                // Show generated slug info
+                console.log('Generated slug:', slug);
+
+                script = `// Markdown -> BVSHOP 全欄位注入腳本
+// 使用方式: 在 BVSHOP 後台的文章編輯頁面，按 F12 開 Console，貼上此腳本並按 Enter
+
+(function() {
+  var html = ${escapedHtml};
+  var title = ${JSON.stringify(title)};
+  var description = ${JSON.stringify(description)};
+  var slug = ${JSON.stringify(slug)};
+  var keywords = ${JSON.stringify(keywords)};
+
+  // 填入表單欄位的輔助函式
+  function fillInput(input, value) {
+    if (!input || !value) return false;
+    // React/Vue compatible setter
+    var nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+    var textSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value');
+    var setter = (input.tagName === 'TEXTAREA' && textSetter) ? textSetter.set : (nativeSetter ? nativeSetter.set : null);
+    if (setter) setter.call(input, value);
+    else input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    input.dispatchEvent(new Event('blur', { bubbles: true }));
+    return true;
+  }
+
+  // 找所有 input/textarea，依文字內容匹配
+  function findField(hints) {
+    var allInputs = document.querySelectorAll('input[type="text"], input:not([type]), textarea');
+    for (var i = 0; i < hints.length; i++) {
+      var h = hints[i];
+      // 1. By placeholder
+      for (var j = 0; j < allInputs.length; j++) {
+        if (allInputs[j].placeholder && allInputs[j].placeholder.indexOf(h) !== -1) return allInputs[j];
+      }
+      // 2. By nearby text (label, span, div, td, th)
+      var textEls = document.querySelectorAll('label, span, div, td, th, p');
+      for (var j = 0; j < textEls.length; j++) {
+        var el = textEls[j];
+        // Only match direct text, not nested
+        var directText = '';
+        for (var k = 0; k < el.childNodes.length; k++) {
+          if (el.childNodes[k].nodeType === 3) directText += el.childNodes[k].textContent;
+        }
+        if (directText.indexOf(h) !== -1) {
+          // Look for input in next sibling, child, or parent's next
+          var inp = el.querySelector('input, textarea');
+          if (inp) return inp;
+          var next = el.nextElementSibling;
+          while (next) {
+            if (next.tagName === 'INPUT' || next.tagName === 'TEXTAREA') return next;
+            inp = next.querySelector('input, textarea');
+            if (inp) return inp;
+            next = next.nextElementSibling;
+          }
+          // Check parent
+          var parent = el.parentElement;
+          if (parent) {
+            inp = parent.querySelector('input, textarea');
+            if (inp) return inp;
+          }
+        }
+      }
+      // 3. By name/id attribute
+      var byName = document.querySelector('input[name*="' + h + '"], textarea[name*="' + h + '"]');
+      if (byName) return byName;
+      var byId = document.querySelector('input[id*="' + h + '"], textarea[id*="' + h + '"]');
+      if (byId) return byId;
+    }
+    return null;
+  }
+
+  // Debug: 列出所有 input 欄位
+  console.log('📋 頁面上的所有輸入欄位:');
+  var debugInputs = document.querySelectorAll('input[type="text"], input:not([type]), textarea');
+  debugInputs.forEach(function(inp, idx) {
+    console.log('  [' + idx + ']', 'name=' + inp.name, 'id=' + inp.id, 'placeholder=' + inp.placeholder, 'type=' + inp.type);
+  });
+
+  // 1. 文章標題
+  var titleField = findField(['文章標題', '標題', 'title']);
+  if (titleField && title) {
+    fillInput(titleField, title);
+    console.log('✅ 已填入標題:', title);
+  } else { console.log('❌ 找不到標題欄位'); }
+
+  // 2. 文章網址 (slug)
+  var slugField = findField(['文章的網址', '文章網址', 'slug', 'url']);
+  if (slugField && slug) {
+    fillInput(slugField, slug);
+    console.log('✅ 已填入網址:', slug);
+  } else { console.log('❌ 找不到網址欄位, slug值:', slug); }
+
+  // 3. 頁面描述
+  var descField = findField(['頁面描述', 'Description', 'description', '描述']);
+  if (descField && description) {
+    fillInput(descField, description);
+    console.log('✅ 已填入描述:', description);
+  } else { console.log('❌ 找不到描述欄位'); }
+
+  // 4. 頁面關鍵字
+  var kwField = findField(['頁面關鍵字', 'Keywords', 'keywords', '關鍵字']);
+  if (kwField && keywords) {
+    fillInput(kwField, keywords);
+    console.log('✅ 已填入關鍵字:', keywords);
+  } else { console.log('❌ 找不到關鍵字欄位'); }
+
+  // 5. 文章內容 (TinyMCE)
+  if (typeof tinymce !== 'undefined' && tinymce.activeEditor) {
+    tinymce.activeEditor.setContent(html);
+    console.log('✅ 已注入文章內容到 TinyMCE');
+  } else if (typeof tinyMCE !== 'undefined' && tinyMCE.activeEditor) {
+    tinyMCE.activeEditor.setContent(html);
+    console.log('✅ 已注入文章內容到 TinyMCE');
+  } else {
+    var iframe = document.querySelector('.tox-edit-area iframe, .mce-edit-area iframe, iframe[id*="mce"]');
+    if (iframe) {
+      iframe.contentDocument.body.innerHTML = html;
+      console.log('✅ 已注入文章內容到 iframe');
+    } else {
+      console.error('❌ 找不到 TinyMCE 編輯器');
+    }
+  }
+
+  console.log('\\n🎉 全部欄位注入完成！請檢查各欄位是否正確。');
+})();`;
+
+                hint = `<strong>自動生成的文章網址：</strong> <code style="background:#2a2a4a;padding:4px 8px;border-radius:4px;color:#6c63ff;">${slug}</code><br><br>
+<strong>使用步驟：</strong><br>
+1. 開啟 BVSHOP 後台 → 新增文章頁面<br>
+2. 按 <strong>F12</strong> 開啟開發者工具<br>
+3. 切到 <strong>Console</strong> 分頁<br>
+4. 點上方「複製腳本」按鈕<br>
+5. 在 Console 中 <strong>Ctrl+V</strong> 貼上，按 <strong>Enter</strong> 執行<br>
+6. 所有欄位（標題、網址、描述、關鍵字、文章內容）都會自動填入`;
+            } else {
+                const selector = document.getElementById('targetSelector').value.trim();
+                const mode = document.getElementById('insertMode').value;
+                const escapedSelector = JSON.stringify(selector);
+
+                let insertCode = '';
+                if (mode === 'replace') insertCode = `el.innerHTML = html;`;
+                else if (mode === 'prepend') insertCode = `el.insertAdjacentHTML('afterbegin', html);`;
+                else insertCode = `el.insertAdjacentHTML('beforeend', html);`;
+
+                script = `// Markdown 注入腳本
+// 目標元素: ${selector}
+// 使用方式: 在目標網頁按 F12 開 Console，貼上此腳本並按 Enter
+
+(function() {
+  var html = ${escapedHtml};
+  var el = document.querySelector(${escapedSelector});
+  if (!el) {
+    console.error('找不到元素:', ${escapedSelector});
+    return;
+  }
+  ${insertCode}
+  console.log('Markdown 內容已成功注入到', ${escapedSelector});
+})();`;
+
+                hint = `<strong>使用步驟：</strong><br>
+1. 開啟目標網頁<br>
+2. 按 <strong>F12</strong> 開啟開發者工具 → <strong>Console</strong><br>
+3. 複製上方腳本，貼上並按 <strong>Enter</strong>`;
+            }
+
+            document.getElementById('scriptOutput').textContent = script;
+            document.getElementById('stepsHint').innerHTML = hint;
+
+            outputSection.style.display = 'block';
+            showStatus('轉換完成！請到「注入腳本」分頁複製腳本。', 'success');
+            outputSection.scrollIntoView({ behavior: 'smooth' });
+        });
+
+        // Tabs
+        document.querySelectorAll('.tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+                document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+                tab.classList.add('active');
+                document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
+            });
+        });
+
+        function copyToClipboard(id) {
+            const text = document.getElementById(id).textContent;
+            navigator.clipboard.writeText(text).then(() => {
+                showStatus('已複製到剪貼簿！', 'info');
+                setTimeout(() => statusMsg.style.display = 'none', 2000);
+            });
+        }
+
+        function showStatus(msg, type) {
+            statusMsg.textContent = msg;
+            statusMsg.className = 'status ' + type;
+        }
+    </script>
+</body>
+</html>
