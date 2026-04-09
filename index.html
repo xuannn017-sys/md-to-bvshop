@@ -148,49 +148,77 @@
             </div>
         </div>
 
-        <!-- Step 2: Target -->
-        <div class="panel">
-            <div class="panel-title">Step 2 - 選擇目標類型</div>
-            <div class="target-options">
-                <div class="target-opt active" data-type="tinymce" onclick="selectTarget('tinymce')">
-                    <div class="opt-title">TinyMCE 編輯器</div>
-                    <div class="opt-desc">BVSHOP、WordPress 等後台編輯器</div>
-                </div>
-                <div class="target-opt" data-type="custom" onclick="selectTarget('custom')">
-                    <div class="opt-title">自訂 CSS 選擇器</div>
-                    <div class="opt-desc">指定任意網頁元素</div>
+        <!-- Step 2: BV SHOP 欄位 -->
+        <div class="panel" id="bvshopFields" style="display:none;">
+            <div class="panel-title">Step 2 - BV SHOP 文章設定</div>
+            <div class="input-group">
+                <label>*文章標題</label>
+                <input type="text" id="fieldTitle" placeholder="請輸入文章的標題">
+            </div>
+            <div class="input-group">
+                <label>文章分類</label>
+                <select id="fieldCategory">
+                    <option value="">無</option>
+                    <option value="最新消息">最新消息</option>
+                    <option value="品牌故事">品牌故事</option>
+                    <option value="產品介紹">產品介紹</option>
+                    <option value="使用教學">使用教學</option>
+                    <option value="常見問題">常見問題</option>
+                </select>
+            </div>
+            <div class="input-group">
+                <label>文章網址</label>
+                <input type="text" id="fieldSlug" placeholder="請輸入文章的網址（自動從標題產生）">
+                <div class="hint">留空則自動從標題產生拼音網址</div>
+            </div>
+            <div class="input-group">
+                <label>頁面描述 (Description)</label>
+                <textarea id="fieldDescription" rows="3" style="width:100%;padding:12px 16px;background:#12122a;border:1px solid #2a2a4a;border-radius:8px;color:#e0e0e0;font-size:14px;outline:none;resize:vertical;font-family:inherit;" placeholder="頁面內容的描述，可不輸入"></textarea>
+            </div>
+            <div class="input-group">
+                <label>頁面關鍵字 (Keywords)</label>
+                <input type="text" id="fieldKeywords" placeholder="以逗號分隔，例如: 保養,精油,放鬆">
+            </div>
+            <div class="input-group">
+                <label>發佈狀態</label>
+                <div style="display:flex;gap:16px;margin-top:6px;">
+                    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:14px;color:#e0e0e0;">
+                        <input type="radio" name="publishStatus" value="published" checked style="accent-color:#6c63ff;"> 發佈中
+                    </label>
+                    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:14px;color:#e0e0e0;">
+                        <input type="radio" name="publishStatus" value="draft" style="accent-color:#6c63ff;"> 未發佈
+                    </label>
                 </div>
             </div>
-            <div class="custom-fields" id="customFields">
-                <div class="input-group">
-                    <label>CSS 選擇器</label>
-                    <input type="text" id="targetSelector" placeholder="例如: #content, .article-body">
-                </div>
-                <div class="input-group">
-                    <label>插入方式</label>
-                    <select id="insertMode">
-                        <option value="replace">取代內容 (innerHTML)</option>
-                        <option value="prepend">插入到最前面</option>
-                        <option value="append">插入到最後面</option>
-                    </select>
+            <div class="input-group" style="margin-top:16px;">
+                <label>文章內容預覽</label>
+                <div class="preview-area" id="inlinePreview" style="min-height:100px;">
+                    <div class="empty-preview">上傳檔案後自動顯示</div>
                 </div>
             </div>
         </div>
 
         <!-- Start Button -->
-        <button class="btn-start" id="btnStart" disabled>開始轉換</button>
+        <button class="btn-start" id="btnStart" disabled>產生注入腳本</button>
 
         <div class="status" id="statusMsg"></div>
 
         <!-- Output -->
         <div class="panel output-section" id="outputSection" style="display:none;">
             <div class="tab-bar">
-                <div class="tab active" data-tab="preview">預覽</div>
+                <div class="tab active" data-tab="meta">解析結果</div>
+                <div class="tab" data-tab="preview">預覽</div>
                 <div class="tab" data-tab="html">HTML 原始碼</div>
                 <div class="tab" data-tab="script">注入腳本</div>
             </div>
 
-            <div class="tab-content active" id="tab-preview">
+            <div class="tab-content active" id="tab-meta">
+                <div id="metaDisplay" style="font-size:14px;line-height:2;">
+                    <div class="empty-preview">尚無內容</div>
+                </div>
+            </div>
+
+            <div class="tab-content" id="tab-preview">
                 <div class="preview-area" id="previewArea">
                     <div class="empty-preview">尚無內容</div>
                 </div>
@@ -222,6 +250,7 @@
         const outputSection = document.getElementById('outputSection');
 
         let mdContent = '';
+        let parsedHtml = '';
         let targetType = 'tinymce';
 
         // Upload
@@ -244,6 +273,23 @@
                 mdContent = e.target.result;
                 fileName.textContent = `${file.name} (${formatSize(file.size)})`;
                 uploadArea.classList.add('has-file');
+
+                // Auto-parse and populate fields
+                const { meta, body } = stripFrontmatter(mdContent);
+                parsedHtml = mdToBvshopHtml(body, true);
+
+                // Extract first H1 as title fallback
+                const h1Match = body.match(/^#\s+(.+)$/m);
+                const title = meta.title || (h1Match ? h1Match[1] : '');
+
+                document.getElementById('fieldTitle').value = title;
+                document.getElementById('fieldSlug').value = meta.slug || generateSlug(title, meta.keywords || []);
+                document.getElementById('fieldDescription').value = meta.description || '';
+                document.getElementById('fieldKeywords').value = Array.isArray(meta.keywords) ? meta.keywords.join(', ') : (meta.keywords || '');
+                document.getElementById('fieldCategory').value = meta.category || '';
+                document.getElementById('inlinePreview').innerHTML = parsedHtml || '<div class="empty-preview">無內容</div>';
+
+                document.getElementById('bvshopFields').style.display = 'block';
                 checkReady();
             };
             reader.readAsText(file, 'UTF-8');
@@ -255,23 +301,20 @@
             return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
         }
 
-        // Target selection
-        function selectTarget(type) {
-            targetType = type;
-            document.querySelectorAll('.target-opt').forEach(el => el.classList.remove('active'));
-            document.querySelector(`[data-type="${type}"]`).classList.add('active');
-            document.getElementById('customFields').classList.toggle('show', type === 'custom');
-            checkReady();
-        }
-
-        document.getElementById('targetSelector')?.addEventListener('input', checkReady);
+        // Auto-generate slug when title changes
+        document.getElementById('fieldTitle').addEventListener('input', (e) => {
+            const slugField = document.getElementById('fieldSlug');
+            if (!slugField.dataset.manual) {
+                const kw = document.getElementById('fieldKeywords').value.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+                slugField.value = generateSlug(e.target.value, kw);
+            }
+        });
+        document.getElementById('fieldSlug').addEventListener('input', function() {
+            this.dataset.manual = this.value ? 'true' : '';
+        });
 
         function checkReady() {
-            if (targetType === 'tinymce') {
-                btnStart.disabled = !mdContent;
-            } else {
-                btnStart.disabled = !(mdContent && document.getElementById('targetSelector').value.trim());
-            }
+            btnStart.disabled = !mdContent;
         }
 
         // Strip YAML frontmatter and parse fields
@@ -292,30 +335,74 @@
             return { meta: {}, body: md };
         }
 
-        // Generate SEO slug from title using pinyin
-        function generateSlug(title, keywords) {
-            if (!title) return '';
-            // Clean title: remove brand name, separators
-            let clean = title.replace(/[｜|].*?[｜|].*$/g, '').replace(/[｜|]梵森$/g, '').replace(/[｜|]/g, '').trim();
-            if (!clean) clean = title;
+        // 中文關鍵詞 -> 英文 SEO slug 對照表
+        const zhToEnMap = {
+            '童年創傷': 'childhood-trauma', '童年陰影': 'childhood-shadow',
+            '原生家庭': 'family-of-origin', '內在小孩': 'inner-child',
+            '心理創傷': 'psychological-trauma', '自信': 'self-confidence',
+            '自我價值': 'self-worth', '自我認同': 'self-identity',
+            '冒牌者症候群': 'imposter-syndrome', '討好型人格': 'people-pleaser',
+            '情緒管理': 'emotion-management', '焦慮': 'anxiety',
+            '憂鬱': 'depression', '壓力': 'stress', '正念': 'mindfulness',
+            '冥想': 'meditation', '自我療癒': 'self-healing',
+            '自我成長': 'self-growth', '人際關係': 'relationships',
+            '親密關係': 'intimate-relationship', '依附關係': 'attachment',
+            '愛自己': 'self-love', '如何愛自己': 'how-to-love-yourself',
+            '完美主義': 'perfectionism', '拖延症': 'procrastination',
+            '界線': 'boundaries', '設立界線': 'setting-boundaries',
+            '精油': 'essential-oil', '香氛': 'fragrance', '芳療': 'aromatherapy',
+            '保養': 'skincare', '放鬆': 'relaxation', '睡眠': 'sleep',
+            '失眠': 'insomnia', '呼吸練習': 'breathing-exercise',
+            '情緒': 'emotions', '感受': 'feelings', '脆弱': 'vulnerability',
+            '勇氣': 'courage', '孤獨': 'loneliness', '比較心態': 'comparison',
+            '社群焦慮': 'social-media-anxiety', '職場': 'workplace',
+            '工作倦怠': 'burnout', '自我照顧': 'self-care',
+        };
 
+        // Generate SEO slug: prefer frontmatter slug > keywords English > pinyin fallback
+        function generateSlug(title, keywords) {
+            if (!title && (!keywords || keywords.length === 0)) return '';
+
+            // 1. Try to build from keywords using zh->en map
+            if (keywords && keywords.length > 0) {
+                const mapped = keywords
+                    .map(kw => kw.trim())
+                    .map(kw => zhToEnMap[kw])
+                    .filter(Boolean);
+                if (mapped.length > 0) {
+                    // Pick the most specific one (longest), or combine first 2-3
+                    let slug = mapped.slice(0, 2).join('-');
+                    return slug.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+                }
+            }
+
+            // 2. Try to extract English words from title
+            let clean = title.replace(/[｜|].*$/g, '').trim();
+            const engMatch = clean.match(/[a-zA-Z][a-zA-Z0-9\s-]+/g);
+            if (engMatch) {
+                let slug = engMatch.join('-').toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-').replace(/^-|-$/g, '');
+                if (slug.length >= 3) return slug;
+            }
+
+            // 3. Try keyword text directly in zh->en map for partial match
+            if (clean) {
+                for (const [zh, en] of Object.entries(zhToEnMap)) {
+                    if (clean.includes(zh)) return en;
+                }
+            }
+
+            // 4. Fallback: pinyin
             try {
-                // Use pinyin-pro to convert Chinese to pinyin
                 const py = pinyinPro.pinyin(clean, { toneType: 'none', type: 'array' });
-                let slug = py.join('-')
-                    .toLowerCase()
-                    .replace(/[^a-z0-9-]/g, '-')
-                    .replace(/-+/g, '-')
-                    .replace(/^-|-$/g, '');
-                return slug;
+                return py.join('-').toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
             } catch (e) {
-                // Fallback: use title as-is encoded
                 return encodeURIComponent(clean).toLowerCase();
             }
         }
 
         // Convert markdown to BVSHOP-styled HTML
-        function mdToBvshopHtml(mdBody) {
+        // skipFirstH1: true = 跳過第一個 H1（已填入標題欄位）
+        function mdToBvshopHtml(mdBody, skipFirstH1 = true) {
             let cleaned = mdBody;
 
             // Normalize line endings
@@ -324,6 +411,8 @@
             const lines = cleaned.split('\n');
             let html = '';
             let textBuffer = []; // collect text lines to merge into one <p>
+            let firstH1Skipped = false;
+            let insideImageBlock = false; // track <!-- 插圖區塊 --> blocks
 
             function flushText() {
                 if (textBuffer.length === 0) return;
@@ -349,6 +438,24 @@
             while (i < lines.length) {
                 const line = lines[i];
                 const trimmed = line.trim();
+
+                // Handle <!-- 插圖區塊 --> to <!-- 插圖區塊結束 --> as a block
+                if (trimmed === '<!-- 插圖區塊 -->') {
+                    flushText();
+                    // Collect entire block and output as HTML comments
+                    let blockLines = [trimmed];
+                    i++;
+                    while (i < lines.length && lines[i].trim() !== '<!-- 插圖區塊結束 -->') {
+                        blockLines.push(lines[i].trim());
+                        i++;
+                    }
+                    if (i < lines.length) {
+                        blockLines.push(lines[i].trim()); // add closing comment
+                        i++;
+                    }
+                    html += blockLines.join('\n') + '\n';
+                    continue;
+                }
 
                 // --- horizontal rule / section divider
                 if (trimmed === '---') {
@@ -377,11 +484,15 @@
                     continue;
                 }
 
-                // # H1
+                // # H1 - skip first one (goes to title field)
                 const h1Match = trimmed.match(/^#\s+(.+)$/);
                 if (h1Match) {
                     flushText();
-                    html += `<h1>${processInline(h1Match[1])}</h1>\n`;
+                    if (skipFirstH1 && !firstH1Skipped) {
+                        firstH1Skipped = true;
+                    } else {
+                        html += `<h1>${processInline(h1Match[1])}</h1>\n`;
+                    }
                     i++;
                     continue;
                 }
@@ -468,8 +579,26 @@
 
         // Start
         btnStart.addEventListener('click', () => {
-            const { meta, body } = stripFrontmatter(mdContent);
-            const htmlContent = mdToBvshopHtml(body);
+            const htmlContent = parsedHtml;
+
+            // Read values from form fields
+            const title = document.getElementById('fieldTitle').value.trim();
+            const description = document.getElementById('fieldDescription').value.trim();
+            const slug = document.getElementById('fieldSlug').value.trim() || generateSlug(title, []);
+            const keywords = document.getElementById('fieldKeywords').value.trim();
+            const category = document.getElementById('fieldCategory').value;
+            const publishStatus = document.querySelector('input[name="publishStatus"]:checked').value;
+
+            // Show parsed meta
+            document.getElementById('metaDisplay').innerHTML = `
+                <table style="width:100%;border-collapse:collapse;">
+                    <tr><td style="padding:8px 12px;color:#888;width:120px;vertical-align:top;">文章標題</td><td style="padding:8px 12px;color:#fff;font-weight:600;">${title || '<span style="color:#666">（無）</span>'}</td></tr>
+                    <tr><td style="padding:8px 12px;color:#888;">文章分類</td><td style="padding:8px 12px;color:#ccc;">${category || '<span style="color:#666">（無）</span>'}</td></tr>
+                    <tr><td style="padding:8px 12px;color:#888;">文章網址</td><td style="padding:8px 12px;"><code style="background:#2a2a4a;padding:4px 10px;border-radius:4px;color:#6c63ff;">${slug || '<span style="color:#666">（無）</span>'}</code></td></tr>
+                    <tr><td style="padding:8px 12px;color:#888;">頁面描述</td><td style="padding:8px 12px;color:#ccc;">${description || '<span style="color:#666">（無）</span>'}</td></tr>
+                    <tr><td style="padding:8px 12px;color:#888;">關鍵字</td><td style="padding:8px 12px;color:#ccc;">${keywords || '<span style="color:#666">（無）</span>'}</td></tr>
+                    <tr><td style="padding:8px 12px;color:#888;">發佈狀態</td><td style="padding:8px 12px;color:#ccc;">${publishStatus === 'published' ? '發佈中' : '未發佈'}</td></tr>
+                </table>`;
 
             // Preview
             document.getElementById('previewArea').innerHTML = htmlContent;
@@ -479,15 +608,7 @@
             let script = '';
             let hint = '';
 
-            if (targetType === 'tinymce') {
-                const title = meta.title || '';
-                const description = meta.description || '';
-                const slug = meta.slug || generateSlug(meta.title || '', meta.keywords || []);
-                const keywords = Array.isArray(meta.keywords) ? meta.keywords.join(',') : (meta.keywords || '');
-
-                // Show generated slug info
-                console.log('Generated slug:', slug);
-
+            {
                 script = `// Markdown -> BVSHOP 全欄位注入腳本
 // 使用方式: 在 BVSHOP 後台的文章編輯頁面，按 F12 開 Console，貼上此腳本並按 Enter
 
@@ -497,6 +618,7 @@
   var description = ${JSON.stringify(description)};
   var slug = ${JSON.stringify(slug)};
   var keywords = ${JSON.stringify(keywords)};
+  var category = ${JSON.stringify(category)};
 
   // 填入表單欄位的輔助函式
   function fillInput(input, value) {
@@ -594,7 +716,29 @@
     console.log('✅ 已填入關鍵字:', keywords);
   } else { console.log('❌ 找不到關鍵字欄位'); }
 
-  // 5. 文章內容 (TinyMCE)
+  // 5. 文章分類
+  if (category) {
+    var selects = document.querySelectorAll('select');
+    var catDone = false;
+    selects.forEach(function(sel) {
+      var label = sel.previousElementSibling || sel.closest('label');
+      var nearText = sel.parentElement ? sel.parentElement.textContent : '';
+      if (nearText.indexOf('分類') !== -1 || (sel.name && sel.name.indexOf('categor') !== -1)) {
+        for (var o = 0; o < sel.options.length; o++) {
+          if (sel.options[o].text.indexOf(category) !== -1 || sel.options[o].value === category) {
+            sel.selectedIndex = o;
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+            console.log('✅ 已選擇分類:', category);
+            catDone = true;
+            break;
+          }
+        }
+      }
+    });
+    if (!catDone) console.log('⚠️ 找不到分類欄位或選項:', category);
+  }
+
+  // 6. 文章內容 (TinyMCE)
   if (typeof tinymce !== 'undefined' && tinymce.activeEditor) {
     tinymce.activeEditor.setContent(html);
     console.log('✅ 已注入文章內容到 TinyMCE');
@@ -621,36 +765,7 @@
 3. 切到 <strong>Console</strong> 分頁<br>
 4. 點上方「複製腳本」按鈕<br>
 5. 在 Console 中 <strong>Ctrl+V</strong> 貼上，按 <strong>Enter</strong> 執行<br>
-6. 所有欄位（標題、網址、描述、關鍵字、文章內容）都會自動填入`;
-            } else {
-                const selector = document.getElementById('targetSelector').value.trim();
-                const mode = document.getElementById('insertMode').value;
-                const escapedSelector = JSON.stringify(selector);
-
-                let insertCode = '';
-                if (mode === 'replace') insertCode = `el.innerHTML = html;`;
-                else if (mode === 'prepend') insertCode = `el.insertAdjacentHTML('afterbegin', html);`;
-                else insertCode = `el.insertAdjacentHTML('beforeend', html);`;
-
-                script = `// Markdown 注入腳本
-// 目標元素: ${selector}
-// 使用方式: 在目標網頁按 F12 開 Console，貼上此腳本並按 Enter
-
-(function() {
-  var html = ${escapedHtml};
-  var el = document.querySelector(${escapedSelector});
-  if (!el) {
-    console.error('找不到元素:', ${escapedSelector});
-    return;
-  }
-  ${insertCode}
-  console.log('Markdown 內容已成功注入到', ${escapedSelector});
-})();`;
-
-                hint = `<strong>使用步驟：</strong><br>
-1. 開啟目標網頁<br>
-2. 按 <strong>F12</strong> 開啟開發者工具 → <strong>Console</strong><br>
-3. 複製上方腳本，貼上並按 <strong>Enter</strong>`;
+6. 所有欄位（標題、分類、網址、描述、關鍵字、文章內容）都會自動填入`;
             }
 
             document.getElementById('scriptOutput').textContent = script;
